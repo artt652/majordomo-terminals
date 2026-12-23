@@ -99,7 +99,8 @@ function terminalsQueueAddon($terminal_rec)
         return null;
     }
     include_once($addon_file);
-    return new $terminal_rec['TTS_TYPE']($terminal_rec);
+    $tts_class = class_exists($terminal_rec['TTS_TYPE'] . '_tts', false) ? $terminal_rec['TTS_TYPE'] . '_tts' : $terminal_rec['TTS_TYPE'];
+    return new $tts_class($terminal_rec);
 }
 
 // Отвечает ли устройство терминала. Выключенное устройство не ждём: дополнения ждут соединения
