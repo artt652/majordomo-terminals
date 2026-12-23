@@ -269,7 +269,8 @@ class terminals extends module
         $addon_file = DIR_MODULES . 'terminals/tts/' . $terminal_rec['TTS_TYPE'] . '.addon.php';
         if (file_exists($addon_file)) {
             include_once($addon_file);
-            $tts = new $terminal_rec['TTS_TYPE']($terminal_rec);
+            $tts_class = class_exists($terminal_rec['TTS_TYPE'] . '_tts', false) ? $terminal_rec['TTS_TYPE'] . '_tts' : $terminal_rec['TTS_TYPE'];
+            $tts = new $tts_class($terminal_rec);
             if (($image != '' || $sender != '') && method_exists($tts, 'showMessage')) {
                 // сообщение с картинкой или от другого терминала — дополнению, которое умеет его показать
                 $result = $tts->showMessage($message, $level, $image, '', $sender);
@@ -413,7 +414,8 @@ class terminals extends module
         $addon_file = DIR_MODULES . 'terminals/tts/' . $terminal_rec['TTS_TYPE'] . '.addon.php';
         if (file_exists($addon_file)) {
             include_once($addon_file);
-            $tts = new $terminal_rec['TTS_TYPE']($terminal_rec);
+            $tts_class = class_exists($terminal_rec['TTS_TYPE'] . '_tts', false) ? $terminal_rec['TTS_TYPE'] . '_tts' : $terminal_rec['TTS_TYPE'];
+            $tts = new $tts_class($terminal_rec);
             $result = $tts->sayCached($message, $level, $cached_filename);
         } else {
             DebMes("Could not find $addon_file", 'terminals');
