@@ -219,12 +219,22 @@ function terminalsVoiceEngine($details)
 // выбран — только файлы выбранного (имя модуля: «yandex_tts» подходит и к «yandex_tts_v3»)
 function terminalsVoiceAccepts($terminal_rec, $engine)
 {
+    if (terminalsOwnVoice($terminal_rec)) {
+        return false;
+    }
     $selected = isset($terminal_rec['TTS_ENGINE']) ? strtolower(trim((string)$terminal_rec['TTS_ENGINE'])) : '';
     $engine = strtolower(trim((string)$engine));
     if ($selected == '' || $engine == '') {
         return true;
     }
     return $engine == $selected || strpos($engine, $selected . '_') === 0;
+}
+
+// The device of the terminal speaks by itself (optional method ownVoice() of the TTS add-on): it needs no voice files
+function terminalsOwnVoice($terminal_rec)
+{
+    $tts = terminalsQueueAddon($terminal_rec);
+    return is_object($tts) && method_exists($tts, 'ownVoice') && $tts->ownVoice();
 }
 
 // Для генераторов речи: нужна ли фраза события от генератора $engine (перед синтезом).
@@ -247,6 +257,9 @@ function terminalsVoiceNeeded($engine, $event, $details)
         return !$voiced;
     }
     foreach ($targets as $terminal_rec) {
+        if (terminalsOwnVoice($terminal_rec)) {
+            continue;
+        }
         $selected = isset($terminal_rec['TTS_ENGINE']) ? trim((string)$terminal_rec['TTS_ENGINE']) : '';
         if ($selected == '' ? !$voiced : terminalsVoiceAccepts($terminal_rec, $engine)) {
             return true;
