@@ -17,6 +17,12 @@ $dictionary = array(
 	'TERMINALS_TTS_ENGINE'                => 'Voice',
 	'TERMINALS_TTS_ENGINE_ANY'            => 'any',
 	'TERMINALS_TTS_ENGINE_HINT'           => 'Speech synthesis module whose files this terminal plays. Empty — any (as before). Files from a module that does not report itself are always played.',
+	'TERMINALS_DESC_YANDEX_STATION'       => 'Alice\'s voice on a Yandex speaker from the YaDevices module: the speaker talks by itself, no speech synthesis module is needed. Messages sound one after another. Locally if the station has an IP and a token in YaDevices (message volume works only this way); otherwise through the cloud, up to 99 characters. The speaker gets no images, sounds or videos.',
+	'TERMINALS_YANDEX_STATION'            => 'Station',
+	'TERMINALS_YANDEX_AUTO'               => 'by the address or title of the terminal',
+	'TERMINALS_YANDEX_NO_MODULE'          => 'The YaDevices module is not installed.',
+	'TERMINALS_YANDEX_NOT_FOUND'          => 'The station is not found: choose it in the “Station” field.',
+	'TERMINALS_YANDEX_TWICE'              => 'This station has its own TTS turned on in YaDevices: turn it off, otherwise say() phrases will sound twice.',
 );
 
 foreach ($dictionary as $key => $value) {

@@ -599,6 +599,10 @@ function terminalsQueuePlayAddon($terminal_rec, $kind, $message, $level, $file, 
         DebMes('Not delivered to ' . $terminal_rec['TITLE'] . " ($addr): " . (is_object($tts) ? 'not reachable' : 'no TTS addon'), 'terminals');
         return array($result, $busy);
     }
+    if ($kind == 'text' && method_exists($tts, 'ownVoice') && $tts->ownVoice()) {
+        DebMes('Text without voice is skipped on ' . $terminal_rec['TITLE'] . " ($addr): the device has only voice", 'terminals');
+        return array($result, $busy);
+    }
     if ($kind == 'call') {
         // метод дополнения из сценария (terminalsQueueCall)
         $method = (is_array($message) && isset($message['method'])) ? (string)$message['method'] : '';
