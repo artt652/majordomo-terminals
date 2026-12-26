@@ -54,11 +54,9 @@ if ($this->mode == 'update') {
     
     $rec['TTS_TYPE'] = gr('tts_type');
     $rec['TTS_ENGINE'] = preg_replace('/[^\w-]/', '', trim(gr('tts_engine')));
+    terminalsSaveSettings($rec, 'tts', $rec['TTS_TYPE'], gr('tts_setting'));
     $rec['PLAYER_TYPE'] = gr('player_type');
-    // поля выбранных дополнений TTS и плеера (terminals_settings.inc.php): прежние столбцы
-    // PLAYER_PORT и др. меняются, только если дополнение их показало
-    terminalsSaveSettings($rec, 'tts', $rec['TTS_TYPE'], gr('tts_setting'), gr('tts_settings_json'));
-    terminalsSaveSettings($rec, 'player', $rec['PLAYER_TYPE'], gr('player_setting'), gr('player_settings_json'));
+    terminalsSavePlayerSettings($rec, gr('player_setting'));
     $rec['LINKED_OBJECT'] = gr('linked_object');
     /*
     global $level_linked_property;
@@ -89,19 +87,8 @@ if ($this->mode == 'update') {
     }
 }
 
-// сохранённые значения полей дополнений — для формы
-$settings_values = array('tts' => array(), 'player' => array(), 'columns' => array());
-foreach (array('tts' => 'TTS_SETTINGS', 'player' => 'PLAYER_SETTINGS') as $kind => $column) {
-    $all = (is_array($rec) && isset($rec[$column])) ? json_decode((string)$rec[$column], true) : null;
-    $settings_values[$kind] = is_array($all) ? $all : array();
-}
-foreach (terminalsSettingsColumns() as $column) {
-    $settings_values['columns'][$column] = (is_array($rec) && isset($rec[$column])) ? (string)$rec[$column] : '';
-}
-$json_flags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
-$out['SETTINGS_VALUES_JSON'] = json_encode($settings_values, $json_flags);
+$rec_raw = is_array($rec) ? $rec : array();
 
-$rec_raw = is_array($rec) ? $rec : array(); // запись до экранирования — для полей дополнений
 if (is_array($rec)) {
     foreach ($rec as $k => $v) {
         if (!is_array($v)) {
@@ -120,8 +107,6 @@ sort($engines);
 foreach ($engines as $engine) {
     $out['TTS_ENGINES'][] = array('NAME' => htmlspecialchars((string)$engine));
 }
-$tts_fields = array();
-$player_fields = array('' => terminalsFieldsForForm(terminalsAddonFields(null, 'player')));
 if (is_dir(DIR_MODULES . 'terminals/tts')) {
     include_once DIR_MODULES . 'terminals/tts_addon.class.php';
     $addons = scandir(DIR_MODULES . 'terminals/tts');
@@ -131,26 +116,28 @@ if (is_dir(DIR_MODULES . 'terminals/tts')) {
             if (is_file($addon_file)) {
                 if (strtolower(substr($addon_file, -10)) == '.addon.php') {
                     $addon_name = basename($addon_file, '.addon.php');
+                    include_once($addon_file);
+                    $tts_fields = array();
                     $tts_description = '';
-                    // поля дополнения TTS (settingsFields). Дополнение, у которого есть одноимённое
-                    // дополнение плеера (majordroid), не подключаем: два класса с одним именем — Fatal
-                    if (!file_exists(DIR_MODULES . 'app_player/addons/' . $addon_name . '.addon.php')) {
-                        include_once($addon_file);
-                        if (class_exists($addon_name)) {
-                            $tts_addon = new $addon_name($rec_raw);
-                            $tts_fields[$addon_name] = terminalsFieldsForForm(terminalsAddonFields($tts_addon, 'tts'));
-                            // описание типа TTS (необязательное свойство $description), как у плееров
-                            if (isset($tts_addon->description) && is_string($tts_addon->description)) {
-                                $tts_description = $tts_addon->description;
-                            }
+                    $tts_class = class_exists($addon_name . '_tts', false) ? $addon_name . '_tts' : $addon_name;
+                    if (class_exists($tts_class, false) && is_subclass_of($tts_class, 'tts_addon')) {
+                        $tts_addon = new $tts_class($rec_raw);
+                        $tts_fields = terminalsFieldsForForm(terminalsAddonFields($tts_addon));
+                        if (isset($tts_addon->description) && is_string($tts_addon->description)) {
+                            $tts_description = $tts_addon->description;
                         }
                     }
-                    $out['TTS_ADDONS'][] = array('NAME' => $addon_name, 'DESCRIPTION' => $tts_description);
+                    $saved = terminalsAddonSettings($rec_raw, 'tts', $addon_name);
+                    $out['TTS_ADDONS'][] = array('NAME' => $addon_name, 'DESCRIPTION' => $tts_description, 'FIELDS' => terminalsFieldsForTemplate($addon_name, $tts_fields, $saved));
                 }
             }
         }
     }
 }
+
+$out['PLAYER_FIELD_BLOCKS'] = array(
+    array('NAME' => '_default', 'FIELDS' => terminalsFieldsForTemplate('_default', terminalsFieldsForForm(terminalsPlayerFields(new stdClass())), terminalsPlayerValues($rec_raw, '')))
+);
 
 if (is_dir(DIR_MODULES . 'app_player/addons')) {
     include_once(DIR_MODULES . 'app_player/addons.php');
@@ -181,7 +168,10 @@ if (is_dir(DIR_MODULES . 'app_player/addons')) {
                                 } else {
                                     $player->description .= '<p style="color: #b94a48;"><b>' . LANG_NO_FEATURES_WARNING . '</b></p>';
                                 }
-                                $player_fields[$addon_name] = terminalsFieldsForForm(terminalsAddonFields($player, 'player'));
+                                $out['PLAYER_FIELD_BLOCKS'][] = array(
+                                    'NAME' => $addon_name,
+                                    'FIELDS' => terminalsFieldsForTemplate($addon_name, terminalsFieldsForForm(terminalsPlayerFields($player)), terminalsPlayerValues($rec_raw, $addon_name)),
+                                );
                                 // Results
                                 $out['PLAYER_ADDONS'][] = array(
                                     'TITLE' => $player->title,
@@ -196,8 +186,5 @@ if (is_dir(DIR_MODULES . 'app_player/addons')) {
         }
     }
 }
-
-$out['TTS_FIELDS_JSON'] = json_encode($tts_fields, $json_flags);
-$out['PLAYER_FIELDS_JSON'] = json_encode($player_fields, $json_flags);
 
 ?>

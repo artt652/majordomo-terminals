@@ -1,23 +1,16 @@
 <?php
 /*
- * Настройки дополнений терминала: отдельно для дополнения TTS и для дополнения плеера.
+ * Settings of terminal add-ons.
  *
- * Дополнение (modules/terminals/tts/*.addon.php или modules/app_player/addons/*.addon.php)
- * может объявить свои поля методом settingsFields(), который возвращает массив описаний:
- *   NAME    — имя поля. Все значения хранятся в JSON-полях terminals.TTS_SETTINGS /
- *             terminals.PLAYER_SETTINGS отдельно для каждого дополнения:
- *             {"pipup": {"PORT": "7979", "VOICE": "sanotts"}, "mpd": {"PLAYER_PORT": "6600"}}.
- *             Поля плеера с именами прежних столбцов (PLAYER_PORT, PLAYER_USERNAME, PLAYER_PASSWORD,
- *             PLAYER_CONTROL_ADDRESS) при сохранении ещё и копируются в эти столбцы — значениями
- *             выбранного плеера, — поэтому дополнения app_player читают их без изменений.
- *   TITLE   — подпись: текст или имя языковой константы (LANG_…);
- *   TYPE    — text | password | number | select | combo | checkbox (по умолчанию text);
- *   DEFAULT — значение, если ничего не сохранено;
- *   HINT    — подсказка внутри пустого поля;
- *   OPTIONS — значение => подпись (для select; для combo — подсказки, можно ввести своё).
- * Плеер без settingsFields() получает прежний набор полей: порт, имя пользователя, пароль.
- * TTS без settingsFields() полей не получает.
- * Значения своих полей дополнение читает через terminalsAddonSettings().
+ * A TTS add-on may declare its own fields with settingsFields(), an array of descriptions:
+ *   NAME    - field name; values are stored per add-on in terminals.TTS_SETTINGS as JSON,
+ *             e.g. {"pipup": {"PORT": "7979"}};
+ *   TITLE   - label: text or a language constant name (LANG_...);
+ *   TYPE    - text | password | number | select | combo | checkbox (default text);
+ *   DEFAULT - value when nothing is saved;
+ *   HINT    - placeholder of an empty field;
+ *   OPTIONS - value => label (select; for combo these are suggestions).
+ * An add-on reads its values with terminalsAddonSettings().
  */
 
 // Переводы модуля: languages/terminals_<язык>.php и terminals_default.php (английский).
@@ -56,41 +49,95 @@ function terminalsSignalField()
     return array('NAME' => 'SIGNAL', 'TITLE' => terminalsLang('TERMINALS_SIGNAL'), 'TYPE' => 'select', 'OPTIONS' => $options);
 }
 
-// Поля, которые хранятся в своих столбцах таблицы terminals
-function terminalsSettingsColumns()
+function terminalsSettingsColumn($kind)
+{
+    $columns = array('tts' => 'TTS_SETTINGS', 'player' => 'PLAYER_SETTINGS');
+    return isset($columns[$kind]) ? $columns[$kind] : '';
+}
+
+// Fields that other modules and add-ons still read from the terminal columns
+function terminalsPlayerColumns()
 {
     return array('PLAYER_PORT', 'PLAYER_USERNAME', 'PLAYER_PASSWORD', 'PLAYER_CONTROL_ADDRESS');
 }
 
-// Сохранённые значения JSON-полей дополнения: $kind — 'tts' или 'player'
+function terminalsPlayerFields($player_obj)
+{
+    $fields = terminalsAddonFields($player_obj);
+    if (!$fields && !method_exists($player_obj, 'settingsFields')) {
+        $fields = array(
+            array('NAME' => 'PLAYER_PORT', 'TITLE' => 'LANG_PLAYER_PORT'),
+            array('NAME' => 'PLAYER_USERNAME', 'TITLE' => 'LANG_PLAYER_USERNAME'),
+            array('NAME' => 'PLAYER_PASSWORD', 'TITLE' => 'LANG_PLAYER_PASSWORD'),
+        );
+    }
+    return $fields;
+}
+
+// Values for the form: the columns of the current player, then values saved for that add-on, then the columns as a hint
+function terminalsPlayerValues($rec, $addon)
+{
+    $key = ($addon != '') ? $addon : '_default';
+    $current = (isset($rec['PLAYER_TYPE']) && $rec['PLAYER_TYPE'] != '') ? $rec['PLAYER_TYPE'] : '_default';
+    $values = array();
+    foreach (terminalsPlayerColumns() as $column) {
+        if (isset($rec[$column]) && $rec[$column] !== '') {
+            $values[$column] = (string)$rec[$column];
+        }
+    }
+    if ($key != $current) {
+        $values = array_merge($values, terminalsAddonSettings($rec, 'player', $key));
+    }
+    return $values;
+}
+
+function terminalsSavePlayerSettings(&$rec, $posted)
+{
+    if (!is_array($posted)) {
+        $legacy = array(
+            'player_port' => 'PLAYER_PORT',
+            'player_username' => 'PLAYER_USERNAME',
+            'player_password' => 'PLAYER_PASSWORD',
+            'player_control_address' => 'PLAYER_CONTROL_ADDRESS'
+        );
+        $values = array();
+        foreach ($legacy as $param => $column) {
+            if (isset($_REQUEST[$param])) {
+                $values[$column] = gr($param);
+            }
+        }
+        $posted = array(($rec['PLAYER_TYPE'] != '') ? $rec['PLAYER_TYPE'] : '_default' => $values);
+    }
+    terminalsSaveSettings($rec, 'player', $rec['PLAYER_TYPE'], $posted);
+    $key = ($rec['PLAYER_TYPE'] != '') ? $rec['PLAYER_TYPE'] : '_default';
+    if (is_array($posted) && isset($posted[$key]) && is_array($posted[$key])) {
+        foreach (terminalsCleanValues($posted[$key]) as $name => $value) {
+            if (in_array($name, terminalsPlayerColumns())) {
+                $rec[$name] = $value;
+            }
+        }
+    }
+}
+
 function terminalsAddonSettings($terminal_rec, $kind, $addon)
 {
-    $column = ($kind == 'player') ? 'PLAYER_SETTINGS' : 'TTS_SETTINGS';
-    $all = isset($terminal_rec[$column]) ? json_decode((string)$terminal_rec[$column], true) : null;
+    $column = terminalsSettingsColumn($kind);
+    $all = ($column != '' && isset($terminal_rec[$column])) ? json_decode((string)$terminal_rec[$column], true) : null;
     if (is_array($all) && isset($all[$addon]) && is_array($all[$addon])) {
         return $all[$addon];
     }
     return array();
 }
 
-// Поля, которые объявило дополнение (или прежний набор для плеера)
-function terminalsAddonFields($addon_obj, $kind)
+function terminalsAddonFields($addon_obj)
 {
     if (is_object($addon_obj) && method_exists($addon_obj, 'settingsFields')) {
         $fields = $addon_obj->settingsFields();
         return is_array($fields) ? $fields : array();
     }
-    if ($kind == 'player') {
-        return array(
-            array('NAME' => 'PLAYER_PORT', 'TITLE' => 'LANG_PLAYER_PORT'),
-            array('NAME' => 'PLAYER_USERNAME', 'TITLE' => 'LANG_PLAYER_USERNAME'),
-            array('NAME' => 'PLAYER_PASSWORD', 'TITLE' => 'LANG_PLAYER_PASSWORD'),
-        );
-    }
     return array();
 }
 
-// Описания полей в виде для формы: подписи из языковых констант, все ключи на месте
 function terminalsFieldsForForm($fields)
 {
     $types = array('text', 'password', 'number', 'select', 'combo', 'checkbox');
@@ -123,7 +170,43 @@ function terminalsFieldsForForm($fields)
     return $result;
 }
 
-// Имена полей — латиница, цифры и _, значения — строки
+// Rows for the form template: values are escaped here
+function terminalsFieldsForTemplate($addon, $fields, $saved)
+{
+    $h = function ($value) {
+        return htmlspecialchars((string)$value, ENT_QUOTES);
+    };
+    $rows = array();
+    foreach ($fields as $field) {
+        $value = isset($saved[$field['NAME']]) ? (string)$saved[$field['NAME']] : $field['DEFAULT'];
+        $options = array();
+        foreach ($field['OPTIONS'] as $option) {
+            $options[] = array(
+                'OPTION_VALUE' => $h($option[0]),
+                'OPTION_LABEL' => $h($option[1]),
+                'SELECTED' => ($option[0] === $value) ? 1 : '',
+            );
+        }
+        $type = $field['TYPE'];
+        $is_combo = ($type == 'combo' && $options);
+        $rows[] = array(
+            'ADDON' => $h($addon),
+            'FIELD' => $h($field['NAME']),
+            'LABEL' => $h($field['TITLE']),
+            'VALUE' => $h($value),
+            'HINT' => $h($field['HINT']),
+            'INPUT_TYPE' => ($type == 'password' || $type == 'number') ? $type : 'text',
+            'IS_SELECT' => ($type == 'select') ? 1 : '',
+            'IS_CHECKBOX' => ($type == 'checkbox') ? 1 : '',
+            'IS_COMBO' => $is_combo ? 1 : '',
+            'IS_INPUT' => ($type == 'select' || $type == 'checkbox' || $is_combo) ? '' : 1,
+            'CHECKED' => ($type == 'checkbox' && $value === '1') ? 1 : '',
+            'OPTIONS' => $options,
+        );
+    }
+    return $rows;
+}
+
 function terminalsCleanValues($posted)
 {
     $values = array();
@@ -137,40 +220,26 @@ function terminalsCleanValues($posted)
     return $values;
 }
 
-// Записать значения из формы в запись терминала: всё — в JSON выбранного дополнения;
-// для плеера прежние столбцы получают значения выбранного плеера (что он не показывает — пусто)
-// $others_json — значения других дополнений этого вида, введённые в форме до смены типа (JSON)
-function terminalsSaveSettings(&$rec, $kind, $addon, $posted, $others_json = '')
+// $posted: add-on => field => value; the selected add-on and add-ons with saved values are stored
+function terminalsSaveSettings(&$rec, $kind, $addon, $posted)
 {
-    if (!is_array($posted)) {
+    $column = terminalsSettingsColumn($kind);
+    if ($column == '' || !is_array($posted)) {
         return;
     }
-    $column = ($kind == 'player') ? 'PLAYER_SETTINGS' : 'TTS_SETTINGS';
     $all = isset($rec[$column]) ? json_decode((string)$rec[$column], true) : null;
     if (!is_array($all)) {
         $all = array();
     }
     $key = ($addon != '') ? $addon : '_default';
-    $others = is_string($others_json) ? json_decode($others_json, true) : null;
-    if (is_array($others)) {
-        foreach ($others as $other => $other_values) {
-            $other = preg_replace('/[^A-Za-z0-9_]/', '', (string)$other);
-            if ($other != '' && $other != $key && is_array($other_values)) {
-                $all[$other] = terminalsCleanValues($other_values);
-            }
+    foreach ($posted as $name => $values) {
+        $name = preg_replace('/[^A-Za-z0-9_]/', '', (string)$name);
+        if ($name != '' && is_array($values) && ($name == $key || isset($all[$name]))) {
+            $all[$name] = terminalsCleanValues($values);
         }
     }
-    $values = terminalsCleanValues($posted);
-    $all[$key] = $values;
     $rec[$column] = json_encode($all);
-    if ($kind == 'player') {
-        foreach (terminalsSettingsColumns() as $name) {
-            $rec[$name] = isset($values[$name]) ? $values[$name] : '';
-        }
-    }
 }
-
-// --- Общие функции для других модулей и сценариев ---
 
 // Терминал по имени, названию или адресу (или пустой массив)
 function terminalsFind($name)

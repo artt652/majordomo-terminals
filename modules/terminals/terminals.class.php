@@ -8,6 +8,8 @@
  * @author Serge Dzheigalo <sergejey@gmail.com> https://majordomohome.com/
  * @version 0.3
  */
+include_once(DIR_MODULES . 'terminals/terminals_settings.inc.php');
+
 //
 //
 include_once(DIR_MODULES . 'terminals/terminals_media.inc.php');
@@ -276,6 +278,8 @@ class terminals extends module
                 $result = $tts->showMessage($message, $level, $image, '', $sender);
             } elseif ($asking) {
                 $result = $tts->ask($message, $level);
+            } elseif ($image != '') {
+                $result = $tts->showMessage($message, $level, $image);
             } else {
                 $result = $tts->say($message, $level);
             }
@@ -299,7 +303,6 @@ class terminals extends module
         if ($event == 'SAY') {
             $terminals = SQLSelect("SELECT * FROM terminals WHERE CANTTS=1 AND TTS_TYPE!=''");
             foreach ($terminals as $terminal_rec) {
-                // картинка из say('… image:путь') — в событии SAY
                 $this->terminalSay($terminal_rec, $details['message'], $details['level'], isset($details['image']) ? (string)$details['image'] : '');
             }
         } elseif ($event == 'SAYTO' || $event == 'ASK') {
@@ -391,7 +394,7 @@ class terminals extends module
     }
 
     /**
-     * очередь сообщений
+     * message queue
      *
      * @access public
      */
