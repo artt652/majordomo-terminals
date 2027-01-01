@@ -10,7 +10,7 @@
 |---|---|
 | `modules/terminals/terminals.class.php` | Изменён: очередь для дополнений с `useQueue()`, события `MINUTELY` и `startup`, таблицы `terminals_queue` и `terminals_state`, поля `TTS_SETTINGS`, `PLAYER_SETTINGS` и `TTS_ENGINE` (голос терминала), `terminalSay()` с картинкой, отправителем и номером записи, события `TERMINAL_DELIVERED` / `TERMINAL_RENAMED` / `TERMINAL_DELETED` |
 | `modules/terminals/terminals_queue.inc.php` | Новый: очередь по полосам, сохранение и восстановление плеера, команды плееру во время сообщений, сторож, пропуск выключенных устройств, журнал с адресами |
-| `modules/terminals/terminals_media.inc.php` | Новый: длительность звука и видео из заголовка файла (MP4/MOV/M4A, WAV, MP3, OGG), иначе ffprobe/ffmpeg |
+| `modules/terminals/terminals_media.inc.php` | Новый: длительность звука и видео из заголовка файла (MP4/MOV/M4A и OGG — здесь, WAV и MP3 — функцией ядра), иначе ffprobe/ffmpeg |
 | `modules/terminals/terminals_settings.inc.php` | Новый: настройки дополнений TTS и плеера (поля объявляет дополнение), переводы модуля, общие функции |
 | `modules/terminals/terminals_edit.inc.php` | Изменён: поля дополнений и поле «Голос» в форме терминала и их сохранение; при переименовании — событие |
 | `templates/terminals/terminals_edit.html` | Изменён: поля плеера и TTS строятся по описанию из дополнения; поле «Голос» |
@@ -149,6 +149,6 @@ function settingsFields()
 
 ## Установка
 
-Скопировать файлы поверх MajorDoMo (ветка `alpha`) и переустановить модуль «Терминалы»: создадутся таблицы `terminals_queue`, `terminals_state`, поля `TTS_SETTINGS`, `PLAYER_SETTINGS`, `TTS_ENGINE` и подписки на `MINUTELY` и `startup`; у прежней `terminals_queue` добавятся поля `LANE`, `PAUSED`, `CHECKS`. Существующие поля не меняются.
+Скопировать файлы поверх MajorDoMo (ветка `alpha`, коммит `687b8b2` или новее) и переустановить модуль «Терминалы»: создадутся таблицы `terminals_queue`, `terminals_state`, поля `TTS_SETTINGS`, `PLAYER_SETTINGS`, `TTS_ENGINE` и подписки на `MINUTELY` и `startup`; у прежней `terminals_queue` добавятся поля `LANE`, `PAUSED`, `CHECKS`. Существующие поля не меняются.
 
 Совместимо с PHP 7 и 8.
